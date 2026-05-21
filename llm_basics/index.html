@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini LLM Demo — Word Co-occurrence Model</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --bg-secondary: #f5f5f3;
+    --bg-tertiary: #eeede8;
+    --text: #1a1a18;
+    --text-secondary: #6b6b67;
+    --text-tertiary: #9b9b96;
+    --border: rgba(0,0,0,0.12);
+    --border-secondary: rgba(0,0,0,0.22);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --purple: #534AB7;
+    --purple-light: #EEEDFE;
+    --green: #1D9E75;
+    --green-light: #E1F5EE;
+    --coral: #993C1D;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1c;
+      --bg-secondary: #2a2a28;
+      --bg-tertiary: #333331;
+      --text: #f0efea;
+      --text-secondary: #a0a09a;
+      --text-tertiary: #6a6a65;
+      --border: rgba(255,255,255,0.10);
+      --border-secondary: rgba(255,255,255,0.18);
+      --purple-light: #2e2a5a;
+      --green-light: #0e3d2c;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg-tertiary);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    line-height: 1.6;
+  }
+
+  .page-wrap {
+    max-width: 780px;
+    margin: 0 auto;
+  }
+
+  header {
+    margin-bottom: 2rem;
+  }
+
+  header h1 {
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  header p {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  .stage {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+
+  .stage-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 1rem;
+  }
+
+  .stage-badge {
+    background: var(--bg-secondary);
+    border: 0.5px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .stage-title {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 1rem;
+  }
+
+  .doc-card {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-md);
+    padding: 10px;
+  }
+
+  .doc-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .doc-label-input {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    outline: none;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    width: 110px;
+    font-family: inherit;
+  }
+
+  textarea {
+    width: 100%;
+    font-size: 13px;
+    font-family: inherit;
+    border-radius: var(--radius-md);
+    border: 0.5px solid var(--border-secondary);
+    background: var(--bg);
+    color: var(--text);
+    padding: 8px;
+    resize: vertical;
+    line-height: 1.5;
+  }
+
+  button { cursor: pointer; font-family: inherit; font-size: 13px; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .btn-primary {
+    background: var(--text);
+    color: var(--bg);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 8px 18px;
+    font-weight: 500;
+    transition: opacity 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-primary:hover { opacity: 0.8; }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 0.5px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    padding: 8px 14px;
+    transition: background 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-secondary:hover { background: var(--bg-secondary); }
+
+  .btn-accent {
+    background: var(--purple);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 8px 16px;
+    font-weight: 500;
+    transition: opacity 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-accent:hover { opacity: 0.85; }
+  .btn-accent:disabled { opacity: 0.35; cursor: default; }
+
+  .btn-icon-sm {
+    background: transparent;
+    border: 0.5px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+  }
+  .btn-icon-sm:hover { background: var(--bg-secondary); }
+
+  .btn-word {
+    background: var(--bg-secondary);
+    color: var(--text);
+    border: 0.5px solid var(--border-secondary);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 13px;
+    transition: background 0.15s;
+  }
+  .btn-word:hover { background: var(--bg); border-color: var(--border-secondary); }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .slider-row label { font-size: 13px; color: var(--text-secondary); }
+
+  input[type="range"] {
+    width: 110px;
+    accent-color: var(--purple);
+  }
+
+  .slider-val { font-size: 13px; font-weight: 500; min-width: 40px; }
+  .slider-note { font-size: 12px; color: var(--text-tertiary); }
+
+  .stats-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 1rem; }
+
+  .stat-card {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-md);
+    padding: 10px 16px;
+  }
+  .stat-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 2px; }
+  .stat-val { font-size: 22px; font-weight: 500; }
+
+  .vocab-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 90px;
+    overflow-y: auto;
+    margin-bottom: 6px;
+  }
+
+  .vocab-chip {
+    background: var(--bg-secondary);
+    border: 0.5px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .window-info { font-size: 12px; color: var(--text-tertiary); margin-top: 6px; }
+
+  .prompt-builder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    min-height: 46px;
+  }
+
+  .prompt-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--purple);
+    color: #fff;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .prompt-token.generated { background: var(--green); }
+
+  .prompt-token button {
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.7);
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+  }
+  .prompt-token button:hover { color: #fff; }
+
+  .prompt-placeholder { font-size: 13px; color: var(--text-tertiary); }
+
+  .prompt-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .prompt-input-row input {
+    flex: 1;
+    font-size: 14px;
+    padding: 8px 12px;
+    border: 0.5px solid var(--border-secondary);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    outline: none;
+  }
+  .prompt-input-row input:focus { border-color: var(--purple); }
+
+  .suggest-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-height: 10px; }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    align-items: center;
+  }
+
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  .generated-sentence {
+    background: var(--green-light);
+    border-left: 3px solid var(--green);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    padding: 10px 14px;
+    font-size: 14px;
+    margin-bottom: 12px;
+    line-height: 1.8;
+  }
+
+  .generated-sentence .seed { color: var(--purple); font-weight: 500; }
+  .generated-sentence .gen { color: var(--green); font-weight: 500; }
+
+  .explain-box {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    line-height: 1.6;
+  }
+  .explain-box strong { color: var(--text); font-weight: 500; }
+
+  .result-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 0.5px solid var(--border);
+  }
+
+  .result-word { font-size: 14px; font-weight: 500; min-width: 120px; }
+  .result-word.top { font-size: 16px; color: var(--purple); }
+
+  .bar-wrap {
+    flex: 1;
+    background: var(--bg-secondary);
+    border-radius: 999px;
+    height: 8px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--purple);
+    transition: width 0.35s;
+  }
+  .bar-score { font-size: 12px; color: var(--text-secondary); min-width: 44px; text-align: right; }
+
+  .action-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 0.5px solid var(--border);
+  }
+
+  .context-note { font-size: 12px; color: var(--text-tertiary); }
+
+  .matrix-scroll { overflow-x: auto; margin-top: 8px; }
+
+  table.matrix { border-collapse: collapse; font-size: 12px; }
+  table.matrix th,
+  table.matrix td {
+    border: 0.5px solid var(--border);
+    padding: 5px 8px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  table.matrix th { color: var(--text-secondary); font-weight: 500; background: var(--bg-secondary); }
+  table.matrix td.row-label { text-align: right; color: var(--text-secondary); font-weight: 500; background: var(--bg-secondary); }
+
+  .error { color: var(--coral); font-size: 13px; padding: 6px 0; }
+  .notice { font-size: 13px; color: var(--text-secondary); padding: 6px 0; }
+  .highlight { color: var(--purple); font-weight: 500; }
+  .dim { opacity: 0.4; pointer-events: none; }
+
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-tertiary);
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 0.5px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div class="page-wrap">
+
+  <header>
+    <h1>Mini LLM Demo — Word Co-occurrence Model</h1>
+    <p>A classroom tool for understanding how language models learn associations between words.</p>
+  </header>
+
+  <!-- Stage 1 -->
+  <div class="stage">
+    <div class="stage-header">
+      <span class="stage-badge">Stage 1</span>
+      <span class="stage-title">Feed it documents</span>
+    </div>
+    <div class="doc-grid" id="doc-grid"></div>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="addDoc()"><i class="ti ti-plus"></i> Add document</button>
+      <button class="btn-secondary" onclick="resetDocs()"><i class="ti ti-refresh"></i> Reset to defaults</button>
+    </div>
+  </div>
+
+  <!-- Stage 2 -->
+  <div class="stage">
+    <div class="stage-header">
+      <span class="stage-badge">Stage 2</span>
+      <span class="stage-title">Build the model — calculate weights</span>
+    </div>
+    <div class="slider-row">
+      <label for="window-slider">Context window (words on each side):</label>
+      <input type="range" min="1" max="5" value="2" id="window-slider" oninput="document.getElementById('window-val').textContent=this.value">
+      <span class="slider-val" id="window-val">2</span>
+    </div>
+    <div class="slider-row">
+      <label for="vocab-slider">Max vocabulary size:</label>
+      <input type="range" min="20" max="150" step="10" value="75" id="vocab-slider" oninput="updateVocabLabel()">
+      <span class="slider-val" id="vocab-val">75</span>
+      <span class="slider-note" id="vocab-avail"></span>
+    </div>
+    <div class="btn-row" style="margin-bottom:8px;">
+      <button class="btn-primary" onclick="buildModel()"><i class="ti ti-player-play"></i> Train model</button>
+    </div>
+    <div id="model-output" style="margin-top:1rem;"></div>
+  </div>
+
+  <!-- Stage 3 -->
+  <div class="stage">
+    <div class="stage-header">
+      <span class="stage-badge">Stage 3</span>
+      <span class="stage-title">Interact — predict &amp; generate</span>
+    </div>
+    <div id="interact-inner" class="dim">
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#534AB7;"></span>seed words (you typed)</span>
+        <span><span class="legend-dot" style="background:#1D9E75;"></span>generated words (model chose)</span>
+      </div>
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">
+        Type seed words to start, then use <strong>Continue →</strong> to let the model keep generating one word at a time.
+      </p>
+      <div class="prompt-builder" id="prompt-builder">
+        <span class="prompt-placeholder">Your prompt will appear here…</span>
+      </div>
+      <div class="prompt-input-row">
+        <input type="text" id="word-input" placeholder="Type a seed word and press Enter…"
+          onkeydown="handleWordInput(event)" oninput="showSuggestions(this.value)" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button class="btn-secondary" onclick="clearPrompt()"><i class="ti ti-trash"></i> Clear</button>
+      </div>
+      <div class="suggest-row" id="suggest-row"></div>
+      <div id="generated-sentence"></div>
+      <div id="explain-area"></div>
+      <div id="predict-results"></div>
+      <div class="action-row" id="action-row" style="display:none;">
+        <button class="btn-accent" id="continue-btn" onclick="continueGeneration()">
+          <i class="ti ti-arrow-right"></i> Continue →
+        </button>
+        <button class="btn-secondary" id="auto-btn" onclick="autoGenerate()">
+          <i class="ti ti-player-play"></i> Auto (5 words)
+        </button>
+        <span class="context-note" id="context-note"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bonus: Matrix -->
+  <div class="stage">
+    <div class="stage-header">
+      <span class="stage-badge">Bonus</span>
+      <span class="stage-title">See the weight matrix</span>
+    </div>
+    <div id="matrix-inner" class="dim">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:6px;">
+        Top 15 vocabulary words shown. Darker purple = stronger co-occurrence (association).
+      </p>
+      <div id="matrix-output"></div>
+    </div>
+  </div>
+
+  <footer>
+    Built for CCI Comtech &nbsp;·&nbsp; Word co-occurrence model — no external APIs or data sent anywhere
+  </footer>
+
+</div>
+
+<script>
+const DEFAULTS = [
+  { label: "Hockey", text: "Hockey is a fast sport played on ice. Players skate and shoot a puck into the net. The goalie defends the net. A goal is scored when the puck crosses the line. Hockey teams skate hard and play with speed and skill." },
+  { label: "Cooking", text: "Cooking is the art of preparing food with heat. A chef uses a knife to chop vegetables. The pan heats oil before adding garlic and onions. Food is seasoned with salt and pepper. A delicious meal takes time and patience to prepare." },
+  { label: "Space", text: "Space is a vast and dark place beyond Earth. Astronauts travel in rockets to reach the stars. The moon orbits Earth and reflects sunlight. Planets like Mars and Jupiter orbit the sun. A telescope helps scientists study distant stars and galaxies." }
+];
+
+let docs = [], coMatrix = {}, vocab = [], modelBuilt = false;
+let promptTokens = []; // { word: string, generated: bool }
+const CONTEXT_SIZE = 3;
+
+const STOPWORDS = new Set(['the','a','an','is','are','was','were','be','been','being','have','has','had','do','does','did','will','would','could','should','may','might','shall','can','to','of','in','on','at','by','for','with','and','or','but','if','as','it','its','this','that','these','those','from','into','about','when','than','then','so','not','no','up','out','like','just','very','also','more','their','there','they','them','he','she','we','us','our','my','your','his','her','all','each','both','few','most','other','some','such','only','own','same','too','i']);
+
+function tokenize(t) {
+  return t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(w => w.length > 1);
+}
+
+function initDocs() {
+  docs = DEFAULTS.map(d => ({ ...d }));
+  renderDocs();
+  updateVocabLabel();
+}
+
+function renderDocs() {
+  const g = document.getElementById('doc-grid');
+  g.innerHTML = '';
+  docs.forEach((doc, i) => {
+    const c = document.createElement('div');
+    c.className = 'doc-card';
+    c.innerHTML = `
+      <div class="doc-card-header">
+        <input class="doc-label-input" value="${doc.label}" onchange="docs[${i}].label=this.value">
+        ${docs.length > 1 ? `<button class="btn-icon-sm" onclick="removeDoc(${i})"><i class="ti ti-x"></i></button>` : ''}
+      </div>
+      <textarea rows="5" onchange="docs[${i}].text=this.value">${doc.text}</textarea>`;
+    g.appendChild(c);
+  });
+}
+
+function addDoc() { docs.push({ label: "New doc", text: "" }); renderDocs(); }
+function removeDoc(i) { docs.splice(i, 1); renderDocs(); }
+function resetDocs() { initDocs(); resetModel(); }
+
+function getUniqueContentWords() {
+  const all = [];
+  docs.forEach(d => all.push(...tokenize(d.text)));
+  const f = {};
+  all.filter(w => !STOPWORDS.has(w)).forEach(w => f[w] = (f[w] || 0) + 1);
+  return Object.keys(f).length;
+}
+
+function updateVocabLabel() {
+  document.getElementById('vocab-val').textContent = document.getElementById('vocab-slider').value;
+  const avail = getUniqueContentWords();
+  document.getElementById('vocab-avail').textContent = avail ? `(${avail} unique content words available)` : '';
+}
+
+function buildModel() {
+  const win = parseInt(document.getElementById('window-slider').value);
+  const maxV = parseInt(document.getElementById('vocab-slider').value);
+  const all = [];
+  docs.forEach(d => all.push(...tokenize(d.text)));
+  const freq = {};
+  all.filter(w => !STOPWORDS.has(w)).forEach(w => freq[w] = (freq[w] || 0) + 1);
+  vocab = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, maxV).map(e => e[0]);
+  coMatrix = {};
+  vocab.forEach(w => { coMatrix[w] = {}; vocab.forEach(v => coMatrix[w][v] = 0); });
+  for (let i = 0; i < all.length; i++) {
+    const word = all[i];
+    if (!vocab.includes(word)) continue;
+    for (let j = Math.max(0, i - win); j <= Math.min(all.length - 1, i + win); j++) {
+      if (i === j) continue;
+      const ctx = all[j];
+      if (vocab.includes(ctx)) coMatrix[word][ctx]++;
+    }
+  }
+  modelBuilt = true;
+  renderModelOutput(win, all.length, maxV);
+  document.getElementById('interact-inner').classList.remove('dim');
+  document.getElementById('matrix-inner').classList.remove('dim');
+  renderMatrix();
+  clearPrompt();
+}
+
+function renderModelOutput(win, tokenCount, maxV) {
+  const nonZero = vocab.reduce((a, w) => a + vocab.filter(v => coMatrix[w][v] > 0).length, 0);
+  const note = vocab.length < maxV ? '' : ` <span style="font-size:12px;color:var(--text-tertiary);">(capped at ${maxV} — raise slider for more)</span>`;
+  document.getElementById('model-output').innerHTML = `
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">Vocabulary size</div><div class="stat-val">${vocab.length}${note}</div></div>
+      <div class="stat-card"><div class="stat-label">Word pairs tracked</div><div class="stat-val">${(vocab.length * (vocab.length - 1)).toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Non-zero weights</div><div class="stat-val">${nonZero}</div></div>
+    </div>
+    <div class="vocab-wrap">${vocab.map(w => `<span class="vocab-chip">${w}</span>`).join('')}</div>
+    <p class="window-info">Context window: ±${win} &nbsp;·&nbsp; Trained on ${tokenCount} tokens &nbsp;·&nbsp; Max vocab: ${maxV}</p>`;
+}
+
+function handleWordInput(e) {
+  if (e.key === 'Enter') {
+    const val = e.target.value.trim().toLowerCase().replace(/[^a-z]/g, '');
+    if (val) addToken(val, false);
+    e.target.value = '';
+    document.getElementById('suggest-row').innerHTML = '';
+  }
+}
+
+function showSuggestions(val) {
+  const v = val.trim().toLowerCase();
+  const row = document.getElementById('suggest-row');
+  if (!v || !modelBuilt) { row.innerHTML = ''; return; }
+  const used = promptTokens.map(t => t.word);
+  const matches = vocab.filter(w => w.startsWith(v) && !used.includes(w)).slice(0, 10);
+  row.innerHTML = matches.map(w =>
+    `<button class="btn-word" onclick="addToken('${w}',false);document.getElementById('word-input').value='';document.getElementById('suggest-row').innerHTML=''">${w}</button>`
+  ).join('');
+}
+
+function addToken(word, generated) {
+  if (!modelBuilt) return;
+  if (!vocab.includes(word)) {
+    document.getElementById('predict-results').innerHTML = `<p class="error">"${word}" isn't in the vocabulary. Try a word from the chips above.</p>`;
+    return;
+  }
+  if (promptTokens.map(t => t.word).includes(word)) return;
+  promptTokens.push({ word, generated: !!generated });
+  renderPrompt();
+  predict();
+}
+
+function removeToken(i) {
+  promptTokens.splice(i, 1);
+  renderPrompt();
+  if (promptTokens.length) predict();
+  else {
+    document.getElementById('predict-results').innerHTML = '';
+    document.getElementById('explain-area').innerHTML = '';
+    document.getElementById('generated-sentence').innerHTML = '';
+    document.getElementById('action-row').style.display = 'none';
+  }
+}
+
+function clearPrompt() {
+  promptTokens = [];
+  document.getElementById('prompt-builder').innerHTML = '<span class="prompt-placeholder">Your prompt will appear here…</span>';
+  document.getElementById('predict-results').innerHTML = '';
+  document.getElementById('explain-area').innerHTML = '';
+  document.getElementById('generated-sentence').innerHTML = '';
+  document.getElementById('action-row').style.display = 'none';
+  document.getElementById('word-input').value = '';
+  document.getElementById('suggest-row').innerHTML = '';
+}
+
+function renderPrompt() {
+  const builder = document.getElementById('prompt-builder');
+  if (!promptTokens.length) {
+    builder.innerHTML = '<span class="prompt-placeholder">Your prompt will appear here…</span>';
+    return;
+  }
+  builder.innerHTML = promptTokens.map((t, i) =>
+    `<span class="prompt-token${t.generated ? ' generated' : ''}">${t.word}<button onclick="removeToken(${i})" aria-label="Remove ${t.word}"><i class="ti ti-x" style="font-size:11px;"></i></button></span>`
+  ).join('') + '<span style="font-size:18px;color:var(--purple);font-weight:500;margin-left:6px;">?</span>';
+  renderGeneratedSentence();
+}
+
+function renderGeneratedSentence() {
+  const seeds = promptTokens.filter(t => !t.generated).map(t => t.word);
+  const gens = promptTokens.filter(t => t.generated).map(t => t.word);
+  const gs = document.getElementById('generated-sentence');
+  if (!gens.length) { gs.innerHTML = ''; return; }
+  gs.innerHTML = `<div class="generated-sentence">
+    <span class="seed">${seeds.join(' ')}</span>${gens.map(w => ` <span class="gen">${w}</span>`).join('')}
+  </div>`;
+}
+
+function getContextWords() {
+  return promptTokens.map(t => t.word).slice(-CONTEXT_SIZE);
+}
+
+function scoreNext(ctx) {
+  const used = promptTokens.map(t => t.word);
+  const candidates = vocab.filter(w => !used.includes(w));
+  const scores = {};
+  ctx.forEach(token => {
+    candidates.forEach(c => {
+      const s = coMatrix[token] ? (coMatrix[token][c] || 0) : 0;
+      scores[c] = (scores[c] || 0) + s;
+    });
+  });
+  return Object.entries(scores).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]);
+}
+
+function predict() {
+  if (!promptTokens.length) return;
+  const ctx = getContextWords();
+  const sorted = scoreNext(ctx).slice(0, 8);
+  const explainArea = document.getElementById('explain-area');
+  const resultsDiv = document.getElementById('predict-results');
+  const actionRow = document.getElementById('action-row');
+
+  if (!sorted.length) {
+    explainArea.innerHTML = '';
+    resultsDiv.innerHTML = `<p class="error">No associations found for this combination. Try different words.</p>`;
+    actionRow.style.display = 'none';
+    return;
+  }
+
+  const breakdown = ctx.map(token => {
+    const top = sorted.slice(0, 3).map(([w]) => {
+      const s = coMatrix[token][w] || 0;
+      return s > 0 ? `<span class="highlight">${w}</span>(${s})` : null;
+    }).filter(Boolean).join(', ');
+    return `<strong>${token}</strong> → ${top || 'no strong links'}`;
+  }).join(' &nbsp;+&nbsp; ');
+
+  explainArea.innerHTML = `<div class="explain-box">
+    <strong>How the score is calculated:</strong> for each candidate word, the model adds up its co-occurrence score with every word in the current context. Highest combined score wins.<br>
+    <span style="margin-top:6px;display:block;">${breakdown}</span>
+  </div>`;
+
+  const max = sorted[0][1];
+  resultsDiv.innerHTML = `<p style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">Predicted next word:</p>` +
+    sorted.map(([word, score], idx) => {
+      const pct = Math.round(score / max * 100);
+      const isTop = idx === 0;
+      return `<div class="result-row">
+        <span class="result-word${isTop ? ' top' : ''}">
+          ${isTop ? '<i class="ti ti-arrow-right" style="font-size:13px;vertical-align:-1px;margin-right:4px;"></i>' : ''}${word}
+        </span>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <span class="bar-score">${score}</span>
+      </div>`;
+    }).join('');
+
+  actionRow.style.display = 'flex';
+  document.getElementById('context-note').textContent = `Using last ${ctx.length} word${ctx.length > 1 ? 's' : ''} as context`;
+  document.getElementById('continue-btn').disabled = false;
+}
+
+function continueGeneration() {
+  if (!promptTokens.length || !modelBuilt) return;
+  const sorted = scoreNext(getContextWords());
+  if (!sorted.length) {
+    document.getElementById('predict-results').innerHTML = `<p class="error">No more associations — the model is stuck. Try adding a new seed word.</p>`;
+    return;
+  }
+  addToken(sorted[0][0], true);
+}
+
+function autoGenerate() {
+  document.getElementById('auto-btn').disabled = true;
+  document.getElementById('continue-btn').disabled = true;
+  let count = 0;
+  const step = () => {
+    if (count >= 5) {
+      document.getElementById('auto-btn').disabled = false;
+      return;
+    }
+    const sorted = scoreNext(getContextWords());
+    if (!sorted.length) { document.getElementById('auto-btn').disabled = false; return; }
+    promptTokens.push({ word: sorted[0][0], generated: true });
+    renderPrompt();
+    predict();
+    count++;
+    setTimeout(step, 420);
+  };
+  step();
+}
+
+function renderMatrix() {
+  const top = vocab.slice(0, 15);
+  const maxVal = Math.max(1, ...top.map(w => Math.max(...top.map(v => coMatrix[w][v] || 0))));
+  let html = '<div class="matrix-scroll"><table class="matrix"><thead><tr><th></th>' +
+    top.map(w => `<th>${w}</th>`).join('') + '</tr></thead><tbody>';
+  top.forEach(row => {
+    html += `<tr><td class="row-label">${row}</td>` + top.map(col => {
+      const val = coMatrix[row][col] || 0;
+      const alpha = val / maxVal;
+      const bg = alpha > 0 ? `rgba(83,74,183,${(alpha * 0.75).toFixed(2)})` : 'transparent';
+      const color = alpha > 0.5 ? '#fff' : 'var(--text)';
+      return `<td style="background:${bg};color:${color};">${val > 0 ? val : ''}</td>`;
+    }).join('') + '</tr>';
+  });
+  html += '</tbody></table></div>';
+  document.getElementById('matrix-output').innerHTML = html;
+}
+
+function resetModel() {
+  coMatrix = {}; vocab = []; modelBuilt = false;
+  document.getElementById('model-output').innerHTML = '';
+  document.getElementById('matrix-output').innerHTML = '';
+  document.getElementById('interact-inner').classList.add('dim');
+  document.getElementById('matrix-inner').classList.add('dim');
+  clearPrompt();
+}
+
+initDocs();
+</script>
+</body>
+</html>
